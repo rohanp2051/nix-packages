@@ -4,17 +4,18 @@
   buildDotnetModule,
   fetchFromGitHub,
   dotnetCorePackages,
+  libicns,
 }:
 
 buildDotnetModule (finalAttrs: {
   pname = "discordchatexporter-gui";
-  version = "2.47";
+  version = "2.48";
 
   src = fetchFromGitHub {
     owner = "Tyrrrz";
     repo = "DiscordChatExporter";
     rev = finalAttrs.version;
-    hash = "sha256-JgD+LIr+lgmi8CQJdMJDmLTD1jIf1Io2NcbCVCaqAbk=";
+    hash = "sha256-8t9T5H2ELoduvvHpxhNbVkjlx18T4dG7Vtuj935ysAo=";
   };
 
   dotnet-sdk = dotnetCorePackages.sdk_10_0;
@@ -26,9 +27,13 @@ buildDotnetModule (finalAttrs: {
   dotnetBuildFlags = [
     "-p:CSharpier_Bypass=true"
     "-p:Deorcify_Bypass=true"
+    # The app bundle is assembled in postFixup instead.
+    "-p:GenerateMacOSBundle=false"
   ];
 
   dotnetFlags = [ "-p:RuntimeIdentifiers=" ];
+
+  nativeBuildInputs = lib.optionals stdenv.hostPlatform.isDarwin [ libicns ];
 
   env.AVALONIA_TELEMETRY_OPTOUT = "1";
 
@@ -38,7 +43,7 @@ buildDotnetModule (finalAttrs: {
     # ~/.config by default in .NET; LocalApplicationData maps to
     # ~/Library/Application Support. We use LocalApplicationData for the macOS
     # convention.
-    substituteInPlace DiscordChatExporter.Gui/Services/SettingsService.cs \
+    substituteInPlace DiscordChatExporter.Gui/StartOptions.cs \
       --replace-fail \
         'Path.Combine(AppContext.BaseDirectory, "Settings.dat")' \
         'Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordChatExporter", "Settings.dat")'
@@ -87,8 +92,8 @@ buildDotnetModule (finalAttrs: {
       </plist>
       PLIST
 
-      install -Dm444 $src/favicon.icns \
-        $out/Applications/DiscordChatExporter.app/Contents/Resources/AppIcon.icns
+      png2icns $out/Applications/DiscordChatExporter.app/Contents/Resources/AppIcon.icns \
+        $src/favicon.png
 
       ln -s $out/bin/${finalAttrs.meta.mainProgram} \
         $out/Applications/DiscordChatExporter.app/Contents/MacOS/DiscordChatExporter

@@ -8,44 +8,44 @@
 }:
 
 let
-  # Browser revisions from playwright-core 1.59.0-alpha-1771104257000 browsers.json
+  # Browser revisions from playwright-core 1.67.0-alpha-2026-12-17 browsers.json
   # Chrome for Testing uses cdn.playwright.dev with browserVersion in the URL
   chromium = fetchzip {
-    url = "https://cdn.playwright.dev/builds/cft/146.0.7680.0/mac-arm64/chrome-mac-arm64.zip";
+    url = "https://cdn.playwright.dev/builds/cft/160.0.8195.19/mac-arm64/chrome-mac-arm64.zip";
     stripRoot = false;
-    hash = "sha256-HtVtipeZYoKdl9JbUUP2dkZu7GTKMLtcbEectWhDObM=";
+    hash = "sha256-xcx9ZtS5GNm1PAFraObhBQEPYykp1y0M2iZlwqgVQoI=";
   };
 
   chromium-headless-shell = fetchzip {
-    url = "https://cdn.playwright.dev/builds/cft/146.0.7680.0/mac-arm64/chrome-headless-shell-mac-arm64.zip";
+    url = "https://cdn.playwright.dev/builds/cft/160.0.8195.19/mac-arm64/chrome-headless-shell-mac-arm64.zip";
     stripRoot = false;
-    hash = "sha256-c/ZNthHNbX/e6zmC47o7VUqnOHyCMhvH5GD6Q8hpeZA=";
+    hash = "sha256-okHyrlc1TNC1PRRO7ooibPUEOH+JKGdh+X5NbY+oAv8=";
   };
 
   ffmpeg = fetchzip {
-    url = "https://playwright.azureedge.net/builds/ffmpeg/1011/ffmpeg-mac-arm64.zip";
+    url = "https://cdn.playwright.dev/builds/ffmpeg/1013/ffmpeg-mac-arm64.zip";
     stripRoot = false;
-    hash = "sha256-ky10UQj+XPVGpaWAPvKd51C5brml0y9xQ6iKcrxAMRc=";
+    hash = "sha256-runukRDgLHIcOLqR/O8Kd3N7q73hXUc1YAPsdj3uqvs=";
   };
 
   browsers = linkFarm "playwright-browsers" {
-    "chromium-1212" = chromium;
-    "chromium_headless_shell-1212" = chromium-headless-shell;
-    "ffmpeg-1011" = ffmpeg;
+    "chromium-1259" = chromium;
+    "chromium_headless_shell-1259" = chromium-headless-shell;
+    "ffmpeg-1013" = ffmpeg;
   };
 in
 buildNpmPackage {
   pname = "playwright-cli";
-  version = "0.1.1";
+  version = "0.1.27";
 
   src = fetchFromGitHub {
     owner = "microsoft";
     repo = "playwright-cli";
-    tag = "v0.1.1";
-    hash = "sha256-Ao3phIPinliFDK04u/V3ouuOfwMDVf/qBUpQPESziFQ=";
+    tag = "v0.1.27";
+    hash = "sha256-Fmw8u25KkRBaBfHDe6O3ZXbTGQ8Gd+Y4aEz/0Z/xe9s=";
   };
 
-  npmDepsHash = "sha256-4x3ozVrST6LtLoHl9KtmaOKrkYwCK84fwEREaoNaESc=";
+  npmDepsHash = "sha256-534jscCnU71BM4rsi2A2rfrL10HJPu8Chf6QjgxFjpU=";
   env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
   dontNpmBuild = true;
   nativeBuildInputs = [ makeWrapper ];

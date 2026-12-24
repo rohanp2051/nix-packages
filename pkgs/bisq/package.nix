@@ -8,17 +8,17 @@
 let
   arch = if stdenvNoCC.hostPlatform.isAarch64 then "aarch64" else "x86_64";
   hashes = {
-    aarch64 = "sha256-RbIOoHjJB+L0T/Xf5CER+wJ258f3T8tq8pMsysijs44=";
-    x86_64 = "sha256-4eFv61Tpn7K56c9DaXOs8TYpqayVtp32XEcygofqXI0=";
+    aarch64 = "sha256-vhDeaI1J0uAXr7Tt9rA9gTf5++YIkClLICXzooxiPdE=";
+    x86_64 = "sha256-HDHg2o5tZ6MmLwDtv1aOgvUWp+r5VQKBKSLzHnFLJ0s=";
   };
 in
 
-stdenvNoCC.mkDerivation {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "bisq";
-  version = "1.10.4";
+  version = "1.10.13";
 
   src = fetchurl {
-    url = "https://github.com/bisq-network/bisq/releases/download/v1.10.4/Bisq-${arch}-1.10.4.dmg";
+    url = "https://github.com/bisq-network/bisq/releases/download/v${finalAttrs.version}/Bisq-${arch}-${finalAttrs.version}.dmg";
     hash = hashes.${arch};
   };
 
@@ -62,4 +62,4 @@ stdenvNoCC.mkDerivation {
     ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
-}
+})

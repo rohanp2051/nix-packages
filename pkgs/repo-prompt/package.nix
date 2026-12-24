@@ -2,31 +2,31 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  _7zz,
+  xar,
+  cpio,
 }:
 
-stdenvNoCC.mkDerivation {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "repo-prompt";
-  version = "1.1.0";
+  version = "1.10.0";
 
   src = fetchurl {
-    url = "https://github.com/repoprompt/repoprompt-ce/releases/download/v1.1.0/RepoPrompt-1.1.0-31.dmg";
-    hash = "sha256-dWGHO1PaAxVh8fOu4QLu8ElL/vWZgpGo1U1S3H8Ax5E=";
+    url = "https://github.com/repoprompt/repoprompt-ce/releases/download/v${finalAttrs.version}/RepoPrompt-1.10.0-44.pkg";
+    hash = "sha256-0l9MqbCNEqMgyzXohVrbyFzAZuvZKsWGaKsjE5EskgU=";
   };
 
-  nativeBuildInputs = [ _7zz ];
+  nativeBuildInputs = [
+    xar
+    cpio
+  ];
   sourceRoot = "RepoPrompt CE.app";
 
-  # 7zz refuses to extract relative symlinks ("Dangerous link path").
-  # Extract with 7zz (tolerating the error), then recreate the symlinks.
+  # Upstream ships a flat installer package since 1.10.0 (previously a DMG).
+  # The app lives in the component package's gzipped cpio payload.
   unpackPhase = ''
     runHook preUnpack
-    7zz x -snld "$src" || true
-    ln -sf ../MacOS/repoprompt-mcp "RepoPrompt CE.app/Contents/Resources/repoprompt-mcp"
-    mkdir -p "RepoPrompt CE.app/Contents/Resources/bin"
-    ln -sf ../../MacOS/repoprompt-mcp "RepoPrompt CE.app/Contents/Resources/bin/repoprompt-mcp"
-    # Remove APFS extended attribute files that break code signatures.
-    find . -name '*:com.apple.*' -delete
+    xar -xf "$src"
+    gzip -dc *.pkg/Payload | cpio -idm --quiet
     runHook postUnpack
   '';
 
@@ -64,4 +64,4 @@ stdenvNoCC.mkDerivation {
     platforms = [ "aarch64-darwin" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
-}
+})

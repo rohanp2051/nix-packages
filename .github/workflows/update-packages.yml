@@ -9,6 +9,12 @@ permissions:
   contents: write
   pull-requests: write
 
+# An explicit `shell: bash` adds `-o pipefail`, so a failed download fails the
+# job instead of opening a PR with an empty hash.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   update-discordchatexporter-gui:
     runs-on: ubuntu-latest
@@ -46,52 +52,6 @@ jobs:
 
             Updated via `nix-update` with regenerated NuGet deps.
 
-  update-wispr-flow:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
-      - name: Check for update
-        id: check
-        run: |
-          current=$(grep '^  version = ' pkgs/wispr-flow/package.nix | sed 's/.*"\(.*\)".*/\1/')
-          latest=$(curl -sf https://dl.wisprflow.com/wispr-flow/darwin/arm64/RELEASES.json | jq -r '
-            if type == "array" then .[0].version
-            elif .version then .version
-            elif .currentRelease then .currentRelease
-            else empty end
-          ')
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "latest=${latest:-}" >> "$GITHUB_OUTPUT"
-          if [ -n "$latest" ] && [ "$current" != "$latest" ]; then
-            echo "update=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "update=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Update package
-        if: steps.check.outputs.update == 'true'
-        env:
-          CURRENT: ${{ steps.check.outputs.current }}
-          LATEST: ${{ steps.check.outputs.latest }}
-        run: |
-          url="https://dl.wisprflow.com/wispr-flow/darwin/arm64/dmgs/Flow-v${LATEST}.dmg"
-          new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
-          sed -i "s|version = \"${CURRENT}\"|version = \"${LATEST}\"|" pkgs/wispr-flow/package.nix
-          sed -i "s|Flow-v${CURRENT}|Flow-v${LATEST}|g" pkgs/wispr-flow/package.nix
-          sed -i "s|hash = \"sha256-[^\"]*\"|hash = \"${new_hash}\"|" pkgs/wispr-flow/package.nix
-      - uses: peter-evans/create-pull-request@v7
-        if: steps.check.outputs.update == 'true'
-        with:
-          commit-message: "chore(wispr-flow): update to ${{ steps.check.outputs.latest }}"
-          title: "chore(wispr-flow): update to ${{ steps.check.outputs.latest }}"
-          branch: update/wispr-flow
-          delete-branch: true
-          body: |
-            Automated update of `wispr-flow` to `${{ steps.check.outputs.latest }}`.
-
-            > **Note**: This package patches the Electron asar bundle. If the build
-            > fails, the patch target may have changed and needs manual attention.
-
   update-repo-prompt:
     runs-on: ubuntu-latest
     steps:
@@ -103,10 +63,10 @@ jobs:
           current=$(grep '^  version = ' pkgs/repo-prompt/package.nix | sed 's/.*"\(.*\)".*/\1/')
           release=$(curl -sf https://api.github.com/repos/repoprompt/repoprompt-ce/releases/latest)
           latest=$(echo "$release" | jq -r '.tag_name' | sed 's/^v//')
-          dmg_name=$(echo "$release" | jq -r '[.assets[] | select(.name | endswith(".dmg")) | .name][0]')
+          pkg_name=$(echo "$release" | jq -er '[.assets[] | select(.name | endswith(".pkg")) | .name][0]')
           echo "current=$current" >> "$GITHUB_OUTPUT"
           echo "latest=${latest:-}" >> "$GITHUB_OUTPUT"
-          echo "dmg_name=${dmg_name:-}" >> "$GITHUB_OUTPUT"
+          echo "pkg_name=$pkg_name" >> "$GITHUB_OUTPUT"
           if [ -n "$latest" ] && [ "$current" != "$latest" ]; then
             echo "update=true" >> "$GITHUB_OUTPUT"
           else
@@ -117,14 +77,12 @@ jobs:
         env:
           CURRENT: ${{ steps.check.outputs.current }}
           LATEST: ${{ steps.check.outputs.latest }}
-          DMG_NAME: ${{ steps.check.outputs.dmg_name }}
+          PKG_NAME: ${{ steps.check.outputs.pkg_name }}
         run: |
-          url="https://github.com/repoprompt/repoprompt-ce/releases/download/v${LATEST}/${DMG_NAME}"
+          url="https://github.com/repoprompt/repoprompt-ce/releases/download/v${LATEST}/${PKG_NAME}"
           new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
-          current_dmg=$(grep -o 'RepoPrompt-[^"]*\.dmg' pkgs/repo-prompt/package.nix)
           sed -i "s|version = \"${CURRENT}\"|version = \"${LATEST}\"|" pkgs/repo-prompt/package.nix
-          sed -i "s|/download/v${CURRENT}/|/download/v${LATEST}/|" pkgs/repo-prompt/package.nix
-          sed -i "s|${current_dmg}|${DMG_NAME}|" pkgs/repo-prompt/package.nix
+          sed -i "s|RepoPrompt-[^\"/]*\.pkg|${PKG_NAME}|" pkgs/repo-prompt/package.nix
           sed -i "s|hash = \"sha256-[^\"]*\"|hash = \"${new_hash}\"|" pkgs/repo-prompt/package.nix
       - uses: peter-evans/create-pull-request@v7
         if: steps.check.outputs.update == 'true'
@@ -146,7 +104,7 @@ jobs:
         run: |
           current=$(grep '^  version = ' pkgs/totalmix-fx/package.nix | sed 's/.*"\(.*\)".*/\1/')
           # Scrape the RME downloads page for the TotalMix FX Mac zip filename
-          filename=$(curl -sf https://rme-audio.de/downloads.html | grep -o 'tmfx_mac_[0-9]*\.zip' | head -1)
+          filename=$(curl -sf https://rme-audio.de/downloads.html | grep -o 'tmfx_mac_[0-9]*\.zip' | head -1 || true)
           if [ -z "$filename" ]; then
             echo "update=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -211,11 +169,12 @@ jobs:
           CURRENT: ${{ steps.check.outputs.current }}
           LATEST: ${{ steps.check.outputs.latest }}
         run: |
-          url="https://github.com/bisq-network/bisq/releases/download/v${LATEST}/Bisq-${LATEST}.dmg"
-          new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
+          for arch in aarch64 x86_64; do
+            url="https://github.com/bisq-network/bisq/releases/download/v${LATEST}/Bisq-${arch}-${LATEST}.dmg"
+            new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
+            sed -i "s|${arch} = \"sha256-[^\"]*\"|${arch} = \"${new_hash}\"|" pkgs/bisq/package.nix
+          done
           sed -i "s|version = \"${CURRENT}\"|version = \"${LATEST}\"|" pkgs/bisq/package.nix
-          sed -i "s|Bisq-${CURRENT}|Bisq-${LATEST}|g" pkgs/bisq/package.nix
-          sed -i "s|hash = \"sha256-[^\"]*\"|hash = \"${new_hash}\"|" pkgs/bisq/package.nix
       - uses: peter-evans/create-pull-request@v7
         if: steps.check.outputs.update == 'true'
         with:
@@ -249,10 +208,9 @@ jobs:
           CURRENT: ${{ steps.check.outputs.current }}
           LATEST: ${{ steps.check.outputs.latest }}
         run: |
-          url="https://github.com/bisq-network/bisq2/releases/download/v${LATEST}/Bisq-${LATEST}.dmg"
+          url="https://github.com/bisq-network/bisq2/releases/download/v${LATEST}/Bisq-aarch64-${LATEST}.dmg"
           new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
           sed -i "s|version = \"${CURRENT}\"|version = \"${LATEST}\"|" pkgs/bisq2/package.nix
-          sed -i "s|Bisq-${CURRENT}|Bisq-${LATEST}|g" pkgs/bisq2/package.nix
           sed -i "s|hash = \"sha256-[^\"]*\"|hash = \"${new_hash}\"|" pkgs/bisq2/package.nix
       - uses: peter-evans/create-pull-request@v7
         if: steps.check.outputs.update == 'true'
@@ -310,18 +268,19 @@ jobs:
 
           # Compute fetchzip hashes (stripRoot=false) by triggering hash mismatch
           compute_hash() {
-            nix build --impure --no-link --expr "
+            # The build is meant to fail; keep that from tripping pipefail.
+            { nix build --impure --no-link --expr "
               (import (builtins.getFlake \"nixpkgs\") {}).fetchzip {
                 url = \"$1\";
                 stripRoot = false;
                 hash = \"sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\";
               }
-            " 2>&1 | grep "got:" | head -1 | awk '{print $2}'
+            " 2>&1 || true; } | grep "got:" | head -1 | awk '{print $2}'
           }
 
           chromium_url="https://cdn.playwright.dev/builds/cft/${chromium_ver}/mac-arm64/chrome-mac-arm64.zip"
           headless_url="https://cdn.playwright.dev/builds/cft/${chromium_ver}/mac-arm64/chrome-headless-shell-mac-arm64.zip"
-          ffmpeg_url="https://playwright.azureedge.net/builds/ffmpeg/${ffmpeg_rev}/ffmpeg-mac-arm64.zip"
+          ffmpeg_url="https://cdn.playwright.dev/builds/ffmpeg/${ffmpeg_rev}/ffmpeg-mac-arm64.zip"
 
           chromium_hash=$(compute_hash "$chromium_url")
           headless_hash=$(compute_hash "$headless_url")
@@ -365,42 +324,3 @@ jobs:
             Automated update of `playwright-cli` to `${{ steps.check.outputs.latest }}`.
 
             Updated source, npm deps, and browser binaries (Chromium, headless shell, ffmpeg).
-
-  update-thaw:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@main
-      - name: Check for update
-        id: check
-        run: |
-          current=$(grep '^  version = ' pkgs/thaw/package.nix | sed 's/.*"\(.*\)".*/\1/')
-          latest=$(curl -sf https://api.github.com/repos/stonerl/Thaw/releases/latest | jq -r '.tag_name')
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "latest=${latest:-}" >> "$GITHUB_OUTPUT"
-          if [ -n "$latest" ] && [ "$current" != "$latest" ]; then
-            echo "update=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "update=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Update package
-        if: steps.check.outputs.update == 'true'
-        env:
-          CURRENT: ${{ steps.check.outputs.current }}
-          LATEST: ${{ steps.check.outputs.latest }}
-        run: |
-          url="https://github.com/stonerl/Thaw/releases/download/${LATEST}/Thaw_${LATEST}.zip"
-          new_hash=$(nix store prefetch-file --json "$url" | jq -r '.hash')
-          sed -i "s|version = \"${CURRENT}\"|version = \"${LATEST}\"|" pkgs/thaw/package.nix
-          sed -i "s|Thaw_${CURRENT}|Thaw_${LATEST}|g" pkgs/thaw/package.nix
-          sed -i "s|/download/${CURRENT}/|/download/${LATEST}/|" pkgs/thaw/package.nix
-          sed -i "s|hash = \"sha256-[^\"]*\"|hash = \"${new_hash}\"|" pkgs/thaw/package.nix
-      - uses: peter-evans/create-pull-request@v7
-        if: steps.check.outputs.update == 'true'
-        with:
-          commit-message: "chore(thaw): update to ${{ steps.check.outputs.latest }}"
-          title: "chore(thaw): update to ${{ steps.check.outputs.latest }}"
-          branch: update/thaw
-          delete-branch: true
-          body: |
-            Automated update of `thaw` to `${{ steps.check.outputs.latest }}`.

@@ -5,13 +5,13 @@
   _7zz,
 }:
 
-stdenvNoCC.mkDerivation {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "bisq2";
-  version = "2.1.11";
+  version = "2.1.16";
 
   src = fetchurl {
-    url = "https://github.com/bisq-network/bisq2/releases/download/v2.1.11/Bisq-2.1.11.dmg";
-    hash = "sha256-9BUDeWO13D0McR7jivpZ8ubsq3qu450O0DXMpzPgX5Y=";
+    url = "https://github.com/bisq-network/bisq2/releases/download/v${finalAttrs.version}/Bisq-aarch64-${finalAttrs.version}.dmg";
+    hash = "sha256-LEl0oBc/8wZWP09hvL0/kmgq5jQvAvQp/xmkvkL0bgE=";
   };
 
   nativeBuildInputs = [ _7zz ];
@@ -44,4 +44,4 @@ stdenvNoCC.mkDerivation {
     platforms = [ "aarch64-darwin" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
-}
+})
